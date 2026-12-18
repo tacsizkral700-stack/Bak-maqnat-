@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bakı Maqnatı — Əmlak, Avto Bazar & Otaq</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100vh;
+      z-index: 1;
+      background: #1e293b;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.87);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
+    }
+    .glass-light {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .prop-pin {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 3px 8px; border-radius: 9999px;
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+      border: 2px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      transform: translate(-50%, -50%); transition: transform 0.15s ease;
+      cursor: pointer;
+    }
+    .prop-pin:hover { transform: translate(-50%, -58%) scale(1.1); }
+    .prop-pin-sale { background: #10b981; color: #052e16; }
+    .prop-pin-owned { background: #0ea5e9; color: #082f49; border-color: #fde047; }
+    .prop-pin-hot { background: #f43f5e; color: #fff; }
+    .prop-pin-friend { background: #a855f7; color: #fff; border-color: #e9d5ff; }
+    .prop-pin-selected { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.95), 0 8px 20px rgba(0,0,0,0.6); }
+
+    .metro-pin {
+      display: inline-flex; align-items: center; gap: 3px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid #34d399; color: #ecfdf5;
+      padding: 2px 6px; border-radius: 7px;
+      font-size: 9px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.5);
+      transform: translate(-50%, -50%);
+    }
+    .metro-red { border-color: #f87171; }
+    .metro-m {
+      display: inline-flex; width: 13px; height: 13px;
+      border-radius: 3px; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 8px; color: #052e16;
+    }
+    .auto-pin {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border: 2px solid #fef3c7; color: #0f172a;
+      padding: 4px 9px; border-radius: 10px;
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.5);
+      transform: translate(-50%, -50%); cursor: pointer;
+    }
+    .leaflet-control-zoom { margin-top: 90px !important; margin-left: 12px !important; }
+    .leaflet-control-attribution { font-size: 9px !important; opacity: 0.7; }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translate(-50%, -14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim { animation: slideDown 0.25s ease-out; }
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 99px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-3 left-3 right-3 z-[500] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-400 to-amber-400 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow">
+        BM
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-bold text-amber-300 tracking-wide uppercase">Bakı Maqnatı</span>
+          <span id="hud-room-badge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/30 border border-purple-400/50 text-purple-200">OTAQ</span>
+        </div>
+        <div class="flex items-center gap-2 text-sm font-bold leading-tight">
+          <span id="hud-player-name" class="text-sky-300 text-xs hidden sm:inline">Oyunçu 1:</span>
+          <span id="hud-cash" class="text-emerald-400">300,000 ₼</span>
+          <span class="text-slate-600">|</span>
+          <span class="text-slate-300 text-xs font-medium">Sərvət: <b id="hud-networth" class="text-white">300,000 ₼</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl px-2.5 py-2 flex items-center gap-1.5 pointer-events-auto flex-wrap">
+      <div class="text-xs text-slate-300 pr-2 border-r border-slate-700/80 hidden lg:block">
+        Ay <b id="hud-month" class="text-white">1</b> ·
+        Ev <b id="hud-owned" class="text-amber-300">0/16</b> ·
+        Avto <b id="hud-cars" class="text-orange-300">0</b>
+      </div>
+      <div class="flex items-center gap-0.5 bg-slate-900/70 p-0.5 rounded-xl border border-slate-700/60">
+        <button id="layer-sat" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-slate-950 transition">Peyk</button>
+        <button id="layer-topo" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-300 hover:bg-slate-700/70 transition">Küçə</button>
+        <button id="layer-gray" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-300 hover:bg-slate-700/70 transition">Sadə</button>
+      </div>
+      <button id="btn-mute" title="Səs" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm transition">🔊</button>
+    </div>
+  </header>
+
+  <!-- District Quick-Jump Bar -->
+  <div class="fixed top-[72px] right-3 z-[450] hidden md:flex flex-col gap-1.5 items-end pointer-events-auto">
+    <div class="glass rounded-xl px-2 py-1.5 flex items-center gap-1 text-[10px]">
+      <button data-zone="ALL" class="zone-jump px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-bold transition">Bakı</button>
+      <button data-zone="Yasamal" class="zone-jump px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white font-semibold transition">Yasamal</button>
+      <button data-zone="Nəsimi" class="zone-jump px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white font-semibold transition">28 May</button>
+      <button data-zone="Nərimanov" class="zone-jump px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white font-semibold transition">Nərimanov</button>
+      <button data-zone="Səbail" class="zone-jump px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white font-semibold transition">Səbail</button>
+      <button data-zone="Xətai" class="zone-jump px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white font-semibold transition">Ağ Şəhər</button>
+      <button data-zone="Badamdar" class="zone-jump px-2 py-0.5 rounded-lg bg-orange-600/80 hover:bg-orange-500 text-white font-semibold transition">🚗 Avto</button>
+    </div>
+    <div class="glass rounded-xl px-3 py-1.5 flex items-center gap-2 text-[11px]">
+      <span class="text-slate-300 font-medium">Hədəf: <b class="text-amber-300">2,000,000 ₼</b></span>
+      <div class="w-24 h-2 rounded-full bg-slate-800 overflow-hidden">
+        <div id="goal-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-500" style="width: 15%"></div>
+      </div>
+      <span id="hud-rent-income" class="text-emerald-300 font-semibold">+0 ₼/ay</span>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[650] pointer-events-none flex flex-col gap-2 items-center max-w-[92vw]"></div>
+
+  <!-- Property Inspector Panel -->
+  <aside id="property-panel" class="fixed bottom-16 right-3 left-3 sm:left-auto sm:w-[360px] z-[500] hidden">
+    <div class="glass rounded-2xl p-4 flex flex-col gap-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="prop-district" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Rayon</span>
+            <span id="prop-zone" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">2 otaqlı</span>
+            <span id="prop-trend" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">+0%</span>
+          </div>
+          <h2 id="prop-name" class="text-base font-bold text-white mt-1.5 leading-snug">Kompleks</h2>
+          <p id="prop-street" class="text-[11px] text-amber-200/90 mt-0.5">Ünvan</p>
+          <p id="prop-desc" class="text-[11px] text-slate-300 mt-0.5">Təsvir</p>
+        </div>
+        <button id="btn-close-panel" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm shrink-0">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-slate-400 text-[10px]">Qiymət / 1 m²</div>
+          <div id="prop-price" class="text-sm font-bold text-white mt-0.5">0 ₼</div>
+          <div id="prop-sqm" class="text-[10px] text-slate-400">0 ₼/m²</div>
+        </div>
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-slate-400 text-[10px]">Aylıq kirayə</div>
+          <div id="prop-rent" class="text-sm font-bold text-emerald-400 mt-0.5">0 ₼/ay</div>
+          <div id="prop-rooms" class="text-[10px] text-slate-400">2 otaqlı · 0 m²</div>
+        </div>
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-slate-400 text-[10px]">Təmir</div>
+          <div id="prop-reno" class="text-xs font-bold text-amber-300 mt-0.5">Təmirsiz</div>
+        </div>
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-slate-400 text-[10px]" id="prop-profit-label">Ofis haqqı (1%)</div>
+          <div id="prop-profit" class="text-sm font-bold text-sky-300 mt-0.5">0 ₼</div>
+        </div>
+      </div>
+
+      <div id="prop-discount-banner" class="hidden rounded-xl px-2.5 py-1.5 text-[11px] font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200"></div>
+      <div id="prop-actions" class="flex flex-col gap-2"></div>
+    </div>
+  </aside>
+
+  <!-- Properties Portfolio Modal -->
+  <div id="portfolio-modal" class="fixed inset-0 z-[700] hidden items-center justify-center p-3 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass rounded-2xl w-full max-w-2xl max-h-[84vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-700/70 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Bakı Əmlak Elanları</h3>
+          <p class="text-xs text-slate-400">Yasamal, Nəsimi, Nərimanov, Səbail, Xətai (Ağ Şəhər)</p>
+        </div>
+        <button id="btn-close-portfolio" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm">✕</button>
+      </div>
+      <div class="flex flex-wrap gap-1.5 px-4 pt-3">
+        <button id="tab-all" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950">Hamısı (16)</button>
+        <button id="tab-owned" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">Mülklərim (0)</button>
+        <button id="tab-hot" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">Tələbat ↑</button>
+      </div>
+      <div id="portfolio-list" class="p-4 overflow-y-auto custom-scroll flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Car Market Modal (Maşın Bazarı / Badamdar) -->
+  <div id="cars-modal" class="fixed inset-0 z-[700] hidden items-center justify-center p-3 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass rounded-2xl w-full max-w-2xl max-h-[84vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-700/70 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">🚗 Bakı Maşın Bazarı <span class="text-[10px] px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30">Badamdar</span></h3>
+          <p class="text-xs text-slate-400">Al, bazarlıq et, deteylinq/tüninq vur, taksi/icarəyə ver və baha sat!</p>
+        </div>
+        <button id="btn-close-cars" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm">✕</button>
+      </div>
+      <div class="flex gap-1.5 px-4 pt-3">
+        <button id="ctab-market" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-slate-950">Bazar (10)</button>
+        <button id="ctab-garage" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">Qarajım (0)</button>
+      </div>
+      <div id="cars-list" class="p-4 overflow-y-auto custom-scroll flex flex-col gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Multiplayer Room Modal (Dostumla Otaq & Ticarət) -->
+  <div id="room-modal" class="fixed inset-0 z-[700] hidden items-center justify-center p-3 bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass rounded-2xl w-full max-w-xl max-h-[86vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-700/70 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">👥 Dostumla Otaq & Al-Sat</h3>
+          <p class="text-[11px] text-slate-400">Eyni cihazda 2-oyunçulu və ya iki brauzer tabında canlı sinxron ticarət</p>
+        </div>
+        <button id="btn-close-room" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-sm">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto custom-scroll flex flex-col gap-3">
+        <!-- Room Setup -->
+        <div id="room-setup" class="flex flex-col gap-3">
+          <div class="glass-light rounded-xl p-3">
+            <label class="text-[11px] text-slate-400 font-semibold">Sizin adınız</label>
+            <input id="input-player-name" type="text" value="Əli" maxlength="16" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="btn-create-room" class="py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-400 hover:to-indigo-400 text-white font-bold text-xs transition">
+              + Yeni Otaq Qur
+            </button>
+            <div class="flex gap-1.5">
+              <input id="input-room-code" type="text" placeholder="Kod: BAKI-1234" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white uppercase focus:outline-none focus:border-amber-400" />
+              <button id="btn-join-room" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition">Qoşul</button>
+            </div>
+          </div>
+          <div class="glass-light rounded-xl p-3 text-[11px] text-slate-300 leading-relaxed">
+            <b class="text-amber-300">Necə işləyir?</b> Otaq qurub kodu kopyalayın, brauzerdə bu oyunu ikinci tabda açıb eyni kodla qoşulun — bir-birinizin nağdını, ev/maşınlarını canlı görün, bir-birinizə <b>satış təklifi</b> göndərin və yazışın!
+            <div class="mt-2 pt-2 border-t border-slate-700/70">
+              <button id="btn-hotseat-toggle" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] transition">
+                🔄 Eyni cihazda 2 oyunçu (Növbəli rejim)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Room View -->
+        <div id="room-active" class="hidden flex flex-col gap-3">
+          <div class="glass-light rounded-xl p-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Otaq kodu</div>
+              <div id="active-room-code" class="text-lg font-extrabold text-purple-300 tracking-wider">BAKI-0000</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button id="btn-copy-code" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Kopyala</button>
+              <button id="btn-leave-room" class="px-2.5 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-xs font-semibold">Çıx</button>
+            </div>
+          </div>
+
+          <!-- Players Status -->
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="glass-light rounded-xl p-2.5 border border-emerald-500/40">
+              <div class="text-[10px] text-emerald-300 font-bold">SİZ (<span id="me-name">Əli</span>)</div>
+              <div id="me-stats" class="text-xs font-bold text-white mt-0.5">300,000 ₼</div>
+            </div>
+            <div class="glass-light rounded-xl p-2.5 border border-purple-500/40">
+              <div class="text-[10px] text-purple-300 font-bold">DOST (<span id="peer-name">Gözlənilir...</span>)</div>
+              <div id="peer-stats" class="text-xs font-bold text-slate-300 mt-0.5">—</div>
+            </div>
+          </div>
+
+          <!-- Incoming Offers -->
+          <div id="incoming-offers" class="flex flex-col gap-2"></div>
+
+          <!-- Send Offer Form -->
+          <div class="glass-light rounded-xl p-3 flex flex-col gap-2">
+            <div class="text-xs font-bold text-amber-300">🤝 Dostuna əmlak və ya maşın təklif et</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select id="offer-asset" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"></select>
+              <input id="offer-price" type="number" min="1000" step="1000" placeholder="Qiymət (₼)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
+            </div>
+            <button id="btn-send-offer" class="py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">Təklif göndər</button>
+          </div>
+
+          <!-- Room Chat -->
+          <div class="glass-light rounded-xl p-3 flex flex-col gap-2">
+            <div class="text-xs font-bold text-slate-200">💬 Otaq çatı</div>
+            <div id="room-chat-log" class="h-28 overflow-y-auto custom-scroll flex flex-col gap-1 text-[11px] bg-slate-950/60 rounded-lg p-2"></div>
+            <div class="flex gap-1.5">
+              <input id="chat-input" type="text" placeholder="Mesaj yaz..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-purple-400" />
+              <button id="btn-send-chat" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs">Göndər</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Overlay -->
+  <div id="welcome-overlay" class="fixed inset-0 z-[800] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md">
+    <div class="glass rounded-3xl max-w-md w-full p-6 text-center flex flex-col items-center gap-4">
+      <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-amber-400 flex items-center justify-center text-slate-950 font-extrabold text-2xl shadow-xl">
+        BM
+      </div>
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Bakı Maqnatı</h1>
+        <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+          Bütün <b>Bakının real peyk və küçə xəritəsi</b> — <b>Yasamal</b>, <b>Nəsimi</b>, <b>Nərimanov</b>, <b>Səbail</b>, <b>Ağ Şəhər</b> və <b>Badamdar Maşın Bazarı</b>! Ev al-sat, maşın al-sat və dostunla otaq qurub canlı ticarət et.
+        </p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 w-full text-[11px]">
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-lg">🗺️</div>
+          <div class="font-semibold text-white mt-0.5">16 Real Mülk</div>
+        </div>
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-lg">🚗</div>
+          <div class="font-semibold text-white mt-0.5">10 Avtomobil</div>
+        </div>
+        <div class="glass-light rounded-xl p-2">
+          <div class="text-lg">👥</div>
+          <div class="font-semibold text-white mt-0.5">Otaq & Al-Sat</div>
+        </div>
+      </div>
+      <div class="w-full rounded-xl px-3 py-2 bg-amber-500/15 border border-amber-400/35 text-xs font-semibold text-amber-200">
+        Bu oyun İmam Əli Muradov tərəfindən yaradılmışdır.
+      </div>
+      <button id="btn-start" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-amber-400 hover:from-emerald-300 hover:to-amber-300 text-slate-950 font-extrabold text-sm shadow-lg transition transform active:scale-95">
+        Bakıda Biznesə Başla (300,000 ₼)
+      </button>
+    </div>
+  </div>
+
+  <!-- Victory Overlay -->
+  <div id="victory-overlay" class="fixed inset-0 z-[800] hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass rounded-3xl max-w-md w-full p-6 text-center flex flex-col items-center gap-4 border border-amber-400/40">
+      <div class="text-5xl">🏆</div>
+      <h2 class="text-2xl font-extrabold text-amber-300">Bakının 1 №-li Maqnatı!</h2>
+      <p class="text-sm text-slate-200 leading-relaxed">
+        Xalis sərvətiniz <b id="victory-worth" class="text-emerald-400">2,000,000 ₼</b> həddini keçdi!
+      </p>
+      <div class="flex gap-2 w-full">
+        <button id="btn-continue" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">Davam et</button>
+        <button id="btn-restart" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition">Yenidən başla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <footer class="fixed bottom-3 left-3 right-3 z-[500] flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-2 py-2 flex items-center gap-1.5 pointer-events-auto flex-wrap">
+      <button id="btn-portfolio" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1 transition">
+        <span>🏢</span> <span>Əmlak</span>
+      </button>
+      <button id="btn-cars" class="px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1 transition">
+        <span>🚗</span> <span>Avto</span>
+      </button>
+      <button id="btn-room" class="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1 transition">
+        <span>👥</span> <span>Otaq</span>
+      </button>
+      <button id="btn-switch-turn" class="hidden px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition">
+        🔄 Növbə
+      </button>
+      <button id="btn-next-month" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1 transition">
+        <span>⏭</span> <span>Növbəti ay</span>
+      </button>
+    </div>
+
+    <div class="glass rounded-2xl px-3 py-2 text-[11px] text-slate-300 pointer-events-auto hidden lg:flex items-center gap-3">
+      <span><b class="text-emerald-400">●</b> Satışda</span>
+      <span><b class="text-sky-400">●</b> Sizin</span>
+      <span><b class="text-rose-400">●</b> Tələbat ↑</span>
+      <span><b class="text-purple-400">●</b> Dostunuz</span>
+      <span class="text-slate-600">|</span>
+      <span class="text-amber-300/90 font-semibold">İmam Əli Muradov</span>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      // ---------- Sound ----------
+      let audioCtx = null;
+      let isMuted = false;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+      function playTone(freq, dur, type = 'sine', gain = 0.08, delay = 0) {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(gain, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+      // ---------- Background Music (Synthesized Baku Ambient Loop) ----------
+      let bgMusicTimer = null;
+      let bgStep = 0;
+      // Hijaz-inspired warm Baku chill progression (D3, Eb3, F#3, G3, A3, Bb3, C#4, D4)
+      const BG_BASS = [146.83, 146.83, 155.56, 146.83, 196.00, 196.00, 164.81, 146.83];
+      const BG_MEL = [
+        293.66, 311.13, 369.99, 392.00, 440.00, 392.00, 369.99, 311.13,
+        293.66, 0,      369.99, 440.00, 466.16, 440.00, 392.00, 293.66
+      ];
+      function startBgMusic() {
+        ensureAudio();
+        if (bgMusicTimer || !audioCtx) return;
+        bgMusicTimer = setInterval(() => {
+          if (isMuted || !audioCtx || audioCtx.state !== 'running') return;
+          const now = audioCtx.currentTime;
+          // Soft plucked melody
+          const mf = BG_MEL[bgStep % BG_MEL.length];
+          if (mf > 0) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(mf, now);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(0.028, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.45);
+          }
+          // Warm bass pulse every 2 steps
+          if (bgStep % 2 === 0) {
+            const bf = BG_BASS[(bgStep / 2) % BG_BASS.length];
+            const bOsc = audioCtx.createOscillator();
+            const bGain = audioCtx.createGain();
+            bOsc.type = 'sine';
+            bOsc.frequency.setValueAtTime(bf, now);
+            bGain.gain.setValueAtTime(0.0001, now);
+            bGain.gain.exponentialRampToValueAtTime(0.04, now + 0.04);
+            bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+            bOsc.connect(bGain);
+            bGain.connect(audioCtx.destination);
+            bOsc.start(now);
+            bOsc.stop(now + 0.82);
+          }
+          bgStep++;
+        }, 440);
+      }
+
+      const SFX = {
+        click: () => playTone(520, 0.06, 'triangle', 0.05),
+        buy: () => { playTone(440, 0.11, 'sine', 0.08, 0); playTone(554, 0.11, 'sine', 0.08, 0.06); playTone(659, 0.2, 'triangle', 0.09, 0.12); },
+        sell: () => { playTone(587, 0.11, 'sine', 0.08, 0); playTone(740, 0.11, 'sine', 0.08, 0.06); playTone(880, 0.14, 'triangle', 0.09, 0.12); playTone(1174, 0.25, 'sine', 0.08, 0.19); },
+        bargainOk: () => { playTone(494, 0.1, 'triangle', 0.07, 0); playTone(740, 0.16, 'sine', 0.08, 0.08); },
+        car: () => { playTone(210, 0.08, 'sawtooth', 0.04, 0); playTone(320, 0.14, 'sawtooth', 0.05, 0.07); },
+        renovate: () => { playTone(300, 0.09, 'square', 0.04, 0); playTone(440, 0.1, 'square', 0.04, 0.07); playTone(620, 0.18, 'triangle', 0.07, 0.14); },
+        month: () => { playTone(392, 0.1, 'sine', 0.04, 0); playTone(523, 0.14, 'sine', 0.04, 0.08); },
+        error: () => { playTone(180, 0.12, 'sawtooth', 0.05, 0); playTone(140, 0.16, 'sawtooth', 0.05, 0.09); },
+        msg: () => playTone(680, 0.08, 'sine', 0.05, 0),
+        win: () => [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.28, 'triangle', 0.09, i * 0.1))
+      };
+
+      const fmtAZN = (n) => Math.round(n).toLocaleString('en-US') + ' ₼';
+      const RENO_LABELS = ['Təmirsiz', 'Orta təmir', 'Avro-təmir', 'Lüks dizayn'];
+      const RENO_MULT = [1.0, 1.24, 1.54, 1.90];
+      const RENT_MULT = [1.0, 1.26, 1.60, 2.02];
+      const TUNE_LABELS = ['Standart', 'Deteylinq', 'İdman Paket', 'VIP Tüninq'];
+      const TUNE_MULT = [1.0, 1.16, 1.34, 1.58];
+
+      // ---------- Verified Baku Coordinates ----------
+      const BAKU_CENTER = [40.3835, 49.8380];
+      const ZONE_VIEWS = {
+        ALL: { center: [40.3835, 49.8380], zoom: 13 },
+        Yasamal: { center: [40.3875, 49.8050], zoom: 14 },
+        'Nəsimi': { center: [40.3800, 49.8489], zoom: 15 },
+        'Nərimanov': { center: [40.4015, 49.8610], zoom: 14 },
+        'Səbail': { center: [40.3690, 49.8380], zoom: 15 },
+        'Xətai': { center: [40.3824, 49.8800], zoom: 14 },
+        Badamdar: { center: [40.3372, 49.8136], zoom: 14 }
+      };
+
+      const METRO_STATIONS = [
+        { name: '20 Yanvar', line: 'green', coords: [40.4041, 49.8076] },
+        { name: 'İnşaatçılar', line: 'green', coords: [40.3889, 49.8025] },
+        { name: 'Elmlər Akademiyası', line: 'green', coords: [40.3750, 49.8153] },
+        { name: 'Nizami', line: 'green', coords: [40.3793, 49.8302] },
+        { name: '28 May', line: 'red', coords: [40.3800, 49.8489] },
+        { name: 'Gənclik', line: 'red', coords: [40.3998, 49.8511] },
+        { name: 'Nərimanov', line: 'red', coords: [40.4028, 49.8706] },
+        { name: 'İçərişəhər', line: 'red', coords: [40.3660, 49.8317] },
+        { name: 'Sahil', line: 'red', coords: [40.3717, 49.8445] },
+        { name: 'Xətai', line: 'green', coords: [40.3828, 49.8722] }
+      ];
+
+      // 16 Real Baku Properties across 6 districts
+      const INITIAL_PROPERTIES = [
+        // Yasamal
+        { id: 'jasmine_park', name: 'Jasmine Park (Şərur MTK)', district: 'Yasamal', street: 'M. Xiyabani küç., 11', rooms: '2 otaqlı', desc: 'Yeni Yasamal parkı yaxınlığı (~2,000 ₼/m²).', coords: [40.396866, 49.789475], area: 58, basePrice: 115000, baseRent: 560 },
+        { id: 'yy2_bina1', name: 'Yeni Yasamal 2 — Bina 1', district: 'Yasamal', street: 'Yeni Yasamal 2 küçəsi', rooms: '3 otaqlı', desc: 'Sərfəli ailə mənzili, sakit həyət.', coords: [40.39368, 49.79401], area: 86, basePrice: 145000, baseRent: 720 },
+        { id: 'mida_yasamal', name: 'MİDA Yasamal', district: 'Yasamal', street: 'MİDA yaşayış massivi', rooms: '2 otaqlı', desc: 'Gənc ailələr üçün yaşıl kompleks.', coords: [40.376767, 49.796455], area: 62, basePrice: 133000, baseRent: 620 },
+        { id: 'melissa_park_d', name: 'Melissa Park — Korpus D', district: 'Yasamal', street: 'H. Zərdabi pr. (20 Yanvar)', rooms: '2 otaqlı', desc: '20 Yanvar yanı, ~3,000 ₼/m², sürətli satış.', coords: [40.396804, 49.808349], area: 53, basePrice: 159000, baseRent: 820 },
+        { id: 'qelebe_res', name: 'Qələbə Residence', district: 'Yasamal', street: 'A.M. Şərifzadə küç., 99D', rooms: '3 otaqlı', desc: 'İnşaatçılar m/s-ə 4 dəqiqəlik məsafə.', coords: [40.387531, 49.805501], area: 84, basePrice: 235000, baseRent: 1180 },
+        { id: 'renessans_palace', name: 'Renessans Palace', district: 'Yasamal', street: 'Z. Xəlilov / Ə. Cəmil 59B', rooms: '3 otaqlı', desc: 'Elmlər m/s prestijli kompleks (~3,500 ₼/m²).', coords: [40.382805, 49.811825], area: 94, basePrice: 328000, baseRent: 1680 },
+        { id: 'elmler_bdu', name: 'BDU yanı — Köhnə Tikili', district: 'Yasamal', street: 'Z. Xəlilov küç., 23', rooms: '1 otaqlı', desc: 'Tələbə kirayəsi üçün əla nöqtə.', coords: [40.3731, 49.8114], area: 33, basePrice: 117500, baseRent: 620 },
+        // Nəsimi / Nizami
+        { id: 'nizami_ms', name: 'Nizami m/s — Mərkəzi Bina', district: 'Yasamal', street: 'C. Cabbarlı küç. yaxınlığı', rooms: '2 otaqlı', desc: 'Mərkəzə yaxın prestij (~3,600 ₼/m²).', coords: [40.3793, 49.8302], area: 64, basePrice: 231000, baseRent: 1290 },
+        { id: 'may28_mall', name: '28 May — Dəmiryolu yanı', district: 'Nəsimi', street: '28 May m/s & Mall yanı', rooms: '3 otaqlı', desc: 'Şəhərin nəqliyyat qovşağı, yüksək kirayə.', coords: [40.3806, 49.8505], area: 88, basePrice: 268000, baseRent: 1480 },
+        // Nərimanov
+        { id: 'genclik_mall', name: 'Gənclik Mall yanı — Yeni Tikili', district: 'Nərimanov', street: 'Gənclik m/s ətrafı', rooms: '2 otaqlı', desc: 'Stadion və park mənzərəli mənzil.', coords: [40.3998, 49.8511], area: 74, basePrice: 218000, baseRent: 1160 },
+        { id: 'narimanov_park', name: 'Nərimanov Park — Residence', district: 'Nərimanov', street: 'N. Nərimanov m/s', rooms: '3 otaqlı', desc: 'Ən çox axtarılan rahat yaşayış zonası.', coords: [40.4028, 49.8706], area: 96, basePrice: 274000, baseRent: 1420 },
+        // Səbail
+        { id: 'icherisheher_hist', name: 'İçərişəhər — Tarixi Ev', district: 'Səbail', street: 'İstiqlaliyyət küç. / Qala içi', rooms: '2 otaqlı', desc: 'Turistlərə günlük/aylıq kirayə qızıl mədəni!', coords: [40.3660, 49.8317], area: 68, basePrice: 345000, baseRent: 2100 },
+        { id: 'sahil_bulvar', name: 'Sahil m/s — Bulvar Mənzil', district: 'Səbail', street: 'Bulvar kənarı, Sahil bağı', rooms: '3 otaqlı', desc: 'Dənizə 2 addım, elit Bakı ünvanı.', coords: [40.3717, 49.8445], area: 110, basePrice: 460000, baseRent: 2650 },
+        // Xətai / Ağ Şəhər
+        { id: 'xetai_tower', name: 'Xətai m/s — Biznes Rezidens', district: 'Xətai', street: 'Ş. İsmayıl Xətai m/s', rooms: '2 otaqlı', desc: 'Mərkəzə sürətli çıxış, yeni göydələnlər.', coords: [40.3828, 49.8722], area: 78, basePrice: 215000, baseRent: 1140 },
+        { id: 'white_city', name: 'Bakı Ağ Şəhər — Paris Evləri', district: 'Xətai', street: '8 Noyabr pr. / Ağ Şəhər', rooms: '3 otaqlı', desc: 'Bakının ən müasir və prestijli layihəsi.', coords: [40.3820, 49.8880], area: 115, basePrice: 495000, baseRent: 2800 },
+        // Badamdar
+        { id: 'badamdar_villa', name: 'Badamdar — Həyət Evi / Villa', district: 'Badamdar', street: 'Badamdar qəsəbəsi', rooms: '4 otaqlı', desc: 'Geniş həyət və panoramalı sakit ev.', coords: [40.3390, 49.8110], area: 185, basePrice: 295000, baseRent: 1450 }
+      ];
+
+      // 10 Iconic Baku Cars (Badamdar / Turbo.az vibe)
+      const INITIAL_CARS = [
+        { id: 'prius20', name: 'Toyota Prius (20 kuzov)', year: 2008, color: 'Ağ', engine: '1.5 Hybrid', desc: 'Bakının əfsanəvi taksi və al-sat maşını.', basePrice: 12800, baseRent: 480 },
+        { id: 'niva', name: 'Lada Niva Urban', year: 2021, color: 'Qara', engine: '1.7 Benzin', desc: 'Gənclər və dağ yolları üçün populyar seçim.', basePrice: 18500, baseRent: 560 },
+        { id: 'elantra', name: 'Hyundai Elantra', year: 2020, color: 'Boz', engine: '2.0 Benzin', desc: 'Rahat, qənaətcil və tez satılan sedan.', basePrice: 26500, baseRent: 760 },
+        { id: 'optima', name: 'Kia Optima', year: 2019, color: 'Gümüşü', engine: '2.4 Benzin', desc: 'Biznes görünüşlü, kirayədə yaxşı işləyən.', basePrice: 28000, baseRent: 820 },
+        { id: 'byd_song', name: 'BYD Song Plus DM-i', year: 2024, color: 'Ağ mirvari', engine: '1.5 Plug-in Hybrid', desc: 'Bakıda son vaxtların ən trend hibrit krossoveri!', basePrice: 39500, baseRent: 1180 },
+        { id: 'e220', name: 'Mercedes-Benz E 220 (W212)', year: 2014, color: 'Qara', engine: '2.2 Dizel', desc: 'Əsl Bakı klassikası — dözümlü və hörmətli.', basePrice: 34000, baseRent: 1020 },
+        { id: 'bmw_f10', name: 'BMW 528i (F10)', year: 2015, color: 'Tünd göy', engine: '2.0 Turbo', desc: 'Sport görünüşlü, gənclərin arzuladığı sedan.', basePrice: 36500, baseRent: 1120 },
+        { id: 'prado', name: 'Toyota Land Cruiser Prado', year: 2018, color: 'Ağ', engine: '2.7 Benzin', desc: 'Dəyərini itirməyən əsl yolsuzluq avtomobili.', basePrice: 68000, baseRent: 1750 },
+        { id: 'cayenne', name: 'Porsche Cayenne', year: 2019, color: 'Qara', engine: '3.0 Turbo', desc: 'Prestijli SUV, yüksək VIP icarə gəliri.', basePrice: 92000, baseRent: 2450 },
+        { id: 'lx570', name: 'Lexus LX 570', year: 2017, color: 'Ağ mirvari', engine: '5.7 V8', desc: 'Toy və VIP kortejlərin kralı!', basePrice: 118000, baseRent: 3200 }
+      ];
+
+      const MARKET_EVENTS = [
+        { text: 'BDU və Gənclik ətrafında kirayə tələbatı sıçradı (+16%)!', target: 'Yasamal', kind: 'prop', mult: 1.16, type: 'up' },
+        { text: 'Ağ Şəhərdə yeni bulvar açılışı — Xətai bahalaşdı (+18%)!', target: 'Xətai', kind: 'prop', mult: 1.18, type: 'up' },
+        { text: 'Turizm mövsümü: Səbail və İçərişəhər qiymətləri pikdə (+20%)!', target: 'Səbail', kind: 'prop', mult: 1.20, type: 'up' },
+        { text: 'Badamdar maşın bazarında alıcı axını! Bütün maşınlar +15% bahalaşdı!', target: 'ALL', kind: 'car', mult: 1.15, type: 'up' },
+        { text: 'Gömrük xəbərləri — maşın bazarında endirim fürsəti (-10%)!', target: 'ALL', kind: 'car', mult: 0.90, type: 'down' },
+        { text: 'Nərimanov və 28 Mayda ofis/mənzil tələbatı artdı (+14%)!', target: 'Nərimanov', kind: 'prop', mult: 1.14, type: 'up' },
+        { text: 'İpoteka kampaniyası — bütün Bakıda əmlak +9% qalxdı!', target: 'ALL', kind: 'prop', mult: 1.09, type: 'up' }
+      ];
+
+      // ---------- Leaflet Map ----------
+      const map = L.map('map', { center: BAKU_CENTER, zoom: 13, zoomControl: true });
+      const tileLayers = {
+        sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' }),
+        topo: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Topo Map' }),
+        gray: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Esri Light Gray Canvas' })
+      };
+      tileLayers.sat.addTo(map);
+      let currentLayerKey = 'sat';
+      function setMapLayer(key) {
+        if (key === currentLayerKey) return;
+        map.removeLayer(tileLayers[currentLayerKey]);
+        tileLayers[key].addTo(map);
+        currentLayerKey = key;
+        ['sat', 'topo', 'gray'].forEach((k) => {
+          document.getElementById('layer-' + k).className = `px-2 py-1 rounded-lg text-[11px] transition ${k === key ? 'font-bold bg-emerald-500 text-slate-950' : 'font-semibold text-slate-300 hover:bg-slate-700/70'}`;
+        });
+        SFX.click();
+      }
+
+      // Metro lines (Green & Red approximations connecting verified station coords)
+      L.polyline([[40.4041, 49.8076], [40.3889, 49.8025], [40.3750, 49.8153], [40.3793, 49.8302], [40.3800, 49.8489], [40.3828, 49.8722]], { color: '#10b981', weight: 3.5, opacity: 0.75, dashArray: '7, 5' }).addTo(map);
+      L.polyline([[40.3660, 49.8317], [40.3717, 49.8445], [40.3800, 49.8489], [40.3998, 49.8511], [40.4028, 49.8706]], { color: '#ef4444', weight: 3.5, opacity: 0.75, dashArray: '7, 5' }).addTo(map);
+
+      METRO_STATIONS.forEach((m) => {
+        const bg = m.line === 'red' ? '#f87171' : '#34d399';
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="metro-pin ${m.line === 'red' ? 'metro-red' : ''}"><span class="metro-m" style="background:${bg}">M</span><span>${m.name}</span></div>`,
+          iconSize: [0, 0]
+        });
+        L.marker(m.coords, { icon, interactive: false, zIndexOffset: 150 }).addTo(map);
+      });
+
+      // Badamdar Maşın Bazarı interactive pin
+      const autoPin = L.marker([40.3372, 49.8136], {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="auto-pin">🚗 Maşın Bazarı (Badamdar)</div>`,
+          iconSize: [0, 0]
+        }),
+        zIndexOffset: 450
+      }).addTo(map);
+      autoPin.on('click', () => { ensureAudio(); openCarsModal(); });
+
+      // ---------- Game State (supports Hotseat 2-player OR BroadcastChannel Room) ----------
+      function makePlayer(name) {
+        return {
+          id: 'P-' + Math.random().toString(36).slice(2, 8),
+          name,
+          cash: 300000,
+          salesCount: 0,
+          ownedProps: {}, // id -> { reno, rented, invested }
+          ownedCars: {}   // id -> { tune, rented, invested }
+        };
+      }
+
+      const state = {
+        month: 1,
+        won: false,
+        selectedPropId: null,
+        portfolioTab: 'all',
+        carTab: 'market',
+        hotseatMode: false,
+        activePlayerIdx: 0,
+        players: [makePlayer('Əli'), makePlayer('Dost')],
+        properties: [],
+        cars: [],
+        // Room sync state
+        roomCode: null,
+        channel: null,
+        peerState: null,
+        incomingOffers: []
+      };
+
+      const me = () => state.players[state.hotseatMode ? state.activePlayerIdx : 0];
+
+      function initMarket() {
+        state.properties.forEach((p) => { if (p.marker) map.removeLayer(p.marker); });
+        state.properties = INITIAL_PROPERTIES.map((p) => ({
+          ...p, marketFactor: 0.96 + Math.random() * 0.1, discountPct: 0, bargainTried: false, isHot: false, marker: null
+        }));
+        state.cars = INITIAL_CARS.map((c) => ({
+          ...c, marketFactor: 0.95 + Math.random() * 0.12, discountPct: 0, bargainTried: false, isHot: false
+        }));
+        state.properties[Math.floor(Math.random() * state.properties.length)].isHot = true;
+        state.cars[Math.floor(Math.random() * state.cars.length)].isHot = true;
+        state.properties.forEach(createPropertyMarker);
+      }
+
+      function propMarketPrice(p, ownerObj) {
+        const reno = ownerObj ? ownerObj.reno : 0;
+        return Math.round(p.basePrice * p.marketFactor * RENO_MULT[reno] / 100) * 100;
+      }
+      function propBuyPrice(p) {
+        return Math.round(propMarketPrice(p, null) * (1 - p.discountPct) / 100) * 100;
+      }
+      function propRent(p, ownerObj) {
+        const reno = ownerObj ? ownerObj.reno : 0;
+        return Math.round(p.baseRent * RENT_MULT[reno] * (p.isHot ? 1.18 : 1.0) / 10) * 10;
+      }
+      function propRenoCost(p, reno) {
+        return reno >= 3 ? 0 : Math.round(p.basePrice * (0.12 + reno * 0.07) / 100) * 100;
+      }
+
+      function carMarketPrice(c, ownerObj) {
+        const tune = ownerObj ? ownerObj.tune : 0;
+        return Math.round(c.basePrice * c.marketFactor * TUNE_MULT[tune] / 50) * 50;
+      }
+      function carBuyPrice(c) {
+        return Math.round(carMarketPrice(c, null) * (1 - c.discountPct) / 50) * 50;
+      }
+      function carRent(c, ownerObj) {
+        const tune = ownerObj ? ownerObj.tune : 0;
+        return Math.round(c.baseRent * (1 + tune * 0.28) * (c.isHot ? 1.15 : 1.0) / 10) * 10;
+      }
+      function carTuneCost(c, tune) {
+        return tune >= 3 ? 0 : Math.round(c.basePrice * (0.10 + tune * 0.06) / 50) * 50;
+      }
+
+      const calcComm = (amt) => Math.round(amt * 0.01);
+
+      function calcNetWorth(pl) {
+        let sum = pl.cash;
+        Object.keys(pl.ownedProps).forEach((id) => {
+          const p = state.properties.find((x) => x.id === id);
+          if (p) sum += propMarketPrice(p, pl.ownedProps[id]);
+        });
+        Object.keys(pl.ownedCars).forEach((id) => {
+          const c = state.cars.find((x) => x.id === id);
+          if (c) sum += carMarketPrice(c, pl.ownedCars[id]);
+        });
+        return sum;
+      }
+      function calcMonthlyRent(pl) {
+        let sum = 0;
+        Object.keys(pl.ownedProps).forEach((id) => {
+          const p = state.properties.find((x) => x.id === id);
+          if (p && pl.ownedProps[id].rented) sum += propRent(p, pl.ownedProps[id]);
+        });
+        Object.keys(pl.ownedCars).forEach((id) => {
+          const c = state.cars.find((x) => x.id === id);
+          if (c && pl.ownedCars[id].rented) sum += carRent(c, pl.ownedCars[id]);
+        });
+        return sum;
+      }
+
+      function isOwnedByPeer(propId) {
+        if (state.hotseatMode) {
+          const other = state.players[state.activePlayerIdx === 0 ? 1 : 0];
+          return !!other.ownedProps[propId];
+        }
+        return !!(state.peerState && state.peerState.ownedProps && state.peerState.ownedProps[propId]);
+      }
+
+      function buildPinIcon(p) {
+        const myObj = me().ownedProps[p.id];
+        const peerOwns = isOwnedByPeer(p.id);
+        const priceK = Math.round((myObj ? propMarketPrice(p, myObj) : propBuyPrice(p)) / 1000) + 'K';
+        const isSel = state.selectedPropId === p.id;
+        let cls = 'prop-pin ';
+        let icon = '';
+        if (myObj) { cls += 'prop-pin-owned'; icon = myObj.rented ? '🔑' : '⭐'; }
+        else if (peerOwns) { cls += 'prop-pin-friend'; icon = '👤'; }
+        else if (p.isHot) { cls += 'prop-pin-hot'; icon = '🔥'; }
+        else { cls += 'prop-pin-sale'; }
+        if (isSel) cls += ' prop-pin-selected';
+        return L.divIcon({
+          className: '',
+          html: `<div class="${cls}">${icon ? icon + ' ' : ''}${priceK} ₼</div>`,
+          iconSize: [0, 0]
+        });
+      }
+
+      function createPropertyMarker(p) {
+        const m = L.marker(p.coords, { icon: buildPinIcon(p), zIndexOffset: 500 }).addTo(map);
+        m.on('click', () => {
+          ensureAudio();
+          selectProperty(p.id);
+          map.panTo(p.coords, { animate: true, duration: 0.45 });
+        });
+        p.marker = m;
+      }
+      const refreshMarker = (p) => { if (p.marker) p.marker.setIcon(buildPinIcon(p)); };
+
+      function showToast(msg, color = 'emerald') {
+        const box = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const cmap = {
+          emerald: 'bg-emerald-950/92 border-emerald-400/50 text-emerald-200',
+          amber: 'bg-amber-950/92 border-amber-400/50 text-amber-200',
+          rose: 'bg-rose-950/92 border-rose-400/50 text-rose-200',
+          sky: 'bg-sky-950/92 border-sky-400/50 text-sky-200',
+          purple: 'bg-purple-950/92 border-purple-400/50 text-purple-200'
+        };
+        el.className = `toast-anim px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md ${cmap[color] || cmap.emerald}`;
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => { el.style.transition = 'opacity 0.3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, 3200);
+      }
+
+      function updateHUD() {
+        const pl = me();
+        const nw = calcNetWorth(pl);
+        document.getElementById('hud-player-name').textContent = pl.name + ':';
+        document.getElementById('hud-cash').textContent = fmtAZN(pl.cash);
+        document.getElementById('hud-networth').textContent = fmtAZN(nw);
+        document.getElementById('hud-month').textContent = state.month;
+        document.getElementById('hud-owned').textContent = `${Object.keys(pl.ownedProps).length}/${state.properties.length}`;
+        document.getElementById('hud-cars').textContent = Object.keys(pl.ownedCars).length;
+        document.getElementById('hud-rent-income').textContent = `+${fmtAZN(calcMonthlyRent(pl))}/ay`;
+        document.getElementById('goal-bar').style.width = Math.min(100, Math.max(2, (nw / 2000000) * 100)) + '%';
+        document.getElementById('tab-owned').textContent = `Mülklərim (${Object.keys(pl.ownedProps).length})`;
+        document.getElementById('ctab-garage').textContent = `Qarajım (${Object.keys(pl.ownedCars).length})`;
+
+        if (state.roomCode || state.hotseatMode) {
+          document.getElementById('hud-room-badge').classList.remove('hidden');
+          document.getElementById('hud-room-badge').textContent = state.hotseatMode ? '2 OYUNÇU' : state.roomCode;
+          refreshRoomUI();
+        } else {
+          document.getElementById('hud-room-badge').classList.add('hidden');
+        }
+
+        if (!state.won && nw >= 2000000) {
+          state.won = true;
+          document.getElementById('victory-worth').textContent = fmtAZN(nw);
+          const v = document.getElementById('victory-overlay');
+          v.classList.remove('hidden');
+          v.classList.add('flex');
+          SFX.win();
+        }
+        broadcastSync();
+      }
+
+      // ---------- Property Actions ----------
+      function selectProperty(id) {
+        state.selectedPropId = id;
+        const p = state.properties.find((x) => x.id === id);
+        if (!p) return;
+        SFX.click();
+        state.properties.forEach(refreshMarker);
+        renderPropertyPanel(p);
+        document.getElementById('property-panel').classList.remove('hidden');
+      }
+
+      function closePropertyPanel() {
+        state.selectedPropId = null;
+        document.getElementById('property-panel').classList.add('hidden');
+        state.properties.forEach(refreshMarker);
+      }
+
+      function renderPropertyPanel(p) {
+        const pl = me();
+        const myObj = pl.ownedProps[p.id];
+        const peerOwns = isOwnedByPeer(p.id);
+        const mkt = propMarketPrice(p, myObj);
+        const buyP = propBuyPrice(p);
+        const disp = myObj ? mkt : buyP;
+        const comm = calcComm(disp);
+        const rent = propRent(p, myObj);
+
+        document.getElementById('prop-district').textContent = p.district;
+        document.getElementById('prop-zone').textContent = p.rooms;
+        document.getElementById('prop-name').textContent = p.name;
+        document.getElementById('prop-street').textContent = '📍 ' + p.street;
+        document.getElementById('prop-desc').textContent = p.desc;
+        document.getElementById('prop-price').textContent = fmtAZN(disp);
+        document.getElementById('prop-sqm').textContent = fmtAZN(disp / p.area) + '/m²';
+        document.getElementById('prop-rent').textContent = fmtAZN(rent) + '/ay';
+        document.getElementById('prop-rooms').textContent = `${p.rooms} · ${p.area} m²`;
+        const renoLvl = myObj ? myObj.reno : 0;
+        document.getElementById('prop-reno').textContent = `${RENO_LABELS[renoLvl]} (${'★'.repeat(renoLvl + 1)}${'☆'.repeat(3 - renoLvl)})`;
+
+        const trendEl = document.getElementById('prop-trend');
+        const tr = Math.round((p.marketFactor - 1) * 100);
+        trendEl.textContent = (tr >= 0 ? `+${tr}%` : `${tr}%`) + (p.isHot ? ' 🔥' : '');
+        trendEl.className = `text-[10px] font-bold px-2 py-0.5 rounded-full ${tr >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`;
+
+        const banner = document.getElementById('prop-discount-banner');
+        if (!myObj && p.discountPct > 0) {
+          banner.textContent = `🤝 Real müştəriyə endirim: -${Math.round(p.discountPct * 100)}%`;
+          banner.classList.remove('hidden');
+        } else if (peerOwns) {
+          banner.textContent = '👤 Bu mülk dostunuza məxsusdur! Otaq bölməsindən təklif gözləyin.';
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+
+        const pLbl = document.getElementById('prop-profit-label');
+        const pVal = document.getElementById('prop-profit');
+        if (myObj) {
+          const prof = (mkt - comm) - myObj.invested;
+          pLbl.textContent = 'Xalis mənfəət (1% ofis)';
+          pVal.textContent = (prof >= 0 ? '+' : '') + fmtAZN(prof);
+          pVal.className = `text-sm font-bold mt-0.5 ${prof >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        } else {
+          pLbl.textContent = 'Ofis haqqı (1%)';
+          pVal.textContent = fmtAZN(comm);
+          pVal.className = 'text-sm font-bold text-sky-300 mt-0.5';
+        }
+
+        const actions = document.getElementById('prop-actions');
+        actions.innerHTML = '';
+
+        if (peerOwns && !myObj) {
+          const info = document.createElement('button');
+          info.className = 'w-full py-2 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-white font-bold text-xs transition';
+          info.textContent = '👥 Otaq / Al-Sat bölməsini aç';
+          info.addEventListener('click', openRoomModal);
+          actions.appendChild(info);
+        } else if (!myObj) {
+          const total = buyP + comm;
+          const canBuy = pl.cash >= total;
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-2 gap-2';
+
+          const bBtn = document.createElement('button');
+          bBtn.className = `py-2 rounded-xl font-bold text-xs transition ${!p.bargainTried ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+          bBtn.textContent = p.discountPct > 0 ? 'Endirim alındı ✓' : p.bargainTried ? 'Bazarlıq olub' : '🤝 Bazarlıq et';
+          bBtn.disabled = p.bargainTried;
+          bBtn.addEventListener('click', () => {
+            p.bargainTried = true;
+            if (Math.random() < 0.72) {
+              p.discountPct = 0.04 + Math.random() * 0.04;
+              SFX.bargainOk();
+              showToast(`Satıcı razılaşdı: -${Math.round(p.discountPct * 100)}% endirim!`, 'amber');
+            } else {
+              SFX.error();
+              showToast('Satıcı: "Son qiymətdir!"', 'rose');
+            }
+            refreshMarker(p);
+            renderPropertyPanel(p);
+          });
+          row.appendChild(bBtn);
+
+          const buyBtn = document.createElement('button');
+          buyBtn.className = `py-2 rounded-xl font-bold text-xs transition ${canBuy ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+          buyBtn.textContent = canBuy ? `Al (${fmtAZN(total)})` : 'Nağd çatmır';
+          buyBtn.disabled = !canBuy;
+          buyBtn.addEventListener('click', () => {
+            if (pl.cash < total) { SFX.error(); return; }
+            pl.cash -= total;
+            pl.ownedProps[p.id] = { reno: 0, rented: true, invested: total };
+            p.discountPct = 0; p.bargainTried = false;
+            SFX.buy();
+            showToast(`"${p.name}" alındı!`, 'emerald');
+            refreshMarker(p); renderPropertyPanel(p); updateHUD();
+          });
+          row.appendChild(buyBtn);
+          actions.appendChild(row);
+        } else {
+          if (myObj.reno < 3) {
+            const rc = propRenoCost(p, myObj.reno);
+            const rBtn = document.createElement('button');
+            rBtn.className = `w-full py-2 rounded-xl font-bold text-xs transition ${pl.cash >= rc ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+            rBtn.textContent = `🛠️ Təmir et (${RENO_LABELS[myObj.reno + 1]}) — ${fmtAZN(rc)}`;
+            rBtn.disabled = pl.cash < rc;
+            rBtn.addEventListener('click', () => {
+              if (pl.cash < rc) return;
+              pl.cash -= rc;
+              myObj.invested += rc;
+              myObj.reno += 1;
+              SFX.renovate();
+              showToast(`Təmir tamamlandı: ${RENO_LABELS[myObj.reno]}!`, 'amber');
+              refreshMarker(p); renderPropertyPanel(p); updateHUD();
+            });
+            actions.appendChild(rBtn);
+          }
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-2 gap-2';
+
+          const rentBtn = document.createElement('button');
+          rentBtn.className = `py-2 rounded-xl font-bold text-xs transition ${myObj.rented ? 'bg-sky-600 hover:bg-sky-500 text-white' : 'bg-slate-700 hover:bg-slate-600 text-sky-200'}`;
+          rentBtn.textContent = myObj.rented ? '🔑 Kirayədədir' : '🔑 Kirayəyə ver';
+          rentBtn.addEventListener('click', () => {
+            myObj.rented = !myObj.rented;
+            SFX.click();
+            refreshMarker(p); renderPropertyPanel(p); updateHUD();
+          });
+          row.appendChild(rentBtn);
+
+          const sellBtn = document.createElement('button');
+          sellBtn.className = 'py-2 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-500 text-white transition';
+          sellBtn.textContent = `💸 Sat (${fmtAZN(mkt - comm)})`;
+          sellBtn.addEventListener('click', () => {
+            const net = mkt - comm;
+            const prof = net - myObj.invested;
+            pl.cash += net; pl.salesCount += 1;
+            delete pl.ownedProps[p.id];
+            SFX.sell();
+            showToast(`Satıldı! ${fmtAZN(net)} (${prof >= 0 ? '+' : ''}${fmtAZN(prof)})`, prof >= 0 ? 'emerald' : 'rose');
+            refreshMarker(p); renderPropertyPanel(p); updateHUD();
+          });
+          row.appendChild(sellBtn);
+          actions.appendChild(row);
+        }
+      }
+
+      // ---------- Portfolio List ----------
+      function renderPortfolioList() {
+        const list = document.getElementById('portfolio-list');
+        const pl = me();
+        let items = state.properties;
+        if (state.portfolioTab === 'owned') items = items.filter((p) => !!pl.ownedProps[p.id]);
+        else if (state.portfolioTab === 'hot') items = items.filter((p) => p.isHot);
+        list.innerHTML = '';
+        if (!items.length) {
+          list.innerHTML = '<div class="text-center text-xs text-slate-400 py-8">Bu bölmədə hələ elan yoxdur.</div>';
+          return;
+        }
+        items.forEach((p) => {
+          const myObj = pl.ownedProps[p.id];
+          const price = myObj ? propMarketPrice(p, myObj) : propBuyPrice(p);
+          const row = document.createElement('button');
+          row.className = 'w-full text-left glass-light hover:bg-slate-700/70 rounded-xl p-3 flex items-center justify-between gap-2 transition';
+          row.innerHTML = `
+            <div>
+              <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                ${myObj ? '<span class="text-sky-400">●</span>' : p.isHot ? '<span class="text-rose-400">🔥</span>' : '<span class="text-emerald-400">●</span>'}
+                <span>${p.name}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${p.district} · ${p.street} · ${p.rooms} (${p.area} m²)</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-bold text-amber-300">${fmtAZN(price)}</div>
+              <div class="text-[10px] text-emerald-400">${fmtAZN(price / p.area)}/m² · ${fmtAZN(propRent(p, myObj))}/ay</div>
+            </div>`;
+          row.addEventListener('click', () => {
+            document.getElementById('portfolio-modal').classList.add('hidden');
+            document.getElementById('portfolio-modal').classList.remove('flex');
+            map.setView(p.coords, 16, { animate: true });
+            selectProperty(p.id);
+          });
+          list.appendChild(row);
+        });
+      }
+
+      // ---------- Car Market (Maşın Bazarı) ----------
+      function openCarsModal() {
+        renderCarsList();
+        const m = document.getElementById('cars-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function renderCarsList() {
+        const list = document.getElementById('cars-list');
+        const pl = me();
+        const items = state.carTab === 'garage'
+          ? state.cars.filter((c) => !!pl.ownedCars[c.id])
+          : state.cars;
+        list.innerHTML = '';
+        if (!items.length) {
+          list.innerHTML = '<div class="text-center text-xs text-slate-400 py-8">Qarajınız boşdur. Bazar bölməsindən maşın alın!</div>';
+          return;
+        }
+        items.forEach((c) => {
+          const myObj = pl.ownedCars[c.id];
+          const price = myObj ? carMarketPrice(c, myObj) : carBuyPrice(c);
+          const rent = carRent(c, myObj);
+          const tr = Math.round((c.marketFactor - 1) * 100);
+          const card = document.createElement('div');
+          card.className = 'glass-light rounded-xl p-3 flex flex-col gap-2';
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>${c.isHot ? '🔥' : '🚗'} ${c.name}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${c.year}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${tr >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${tr >= 0 ? '+' : ''}${tr}%</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${c.color} · ${c.engine} · ${c.desc}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm font-bold text-amber-300">${fmtAZN(price)}</div>
+                <div class="text-[10px] text-emerald-400">İcarə: ${fmtAZN(rent)}/ay</div>
+              </div>
+            </div>`;
+          const act = document.createElement('div');
+          act.className = 'flex flex-wrap gap-1.5';
+          if (!myObj) {
+            const bBtn = document.createElement('button');
+            bBtn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${!c.bargainTried ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+            bBtn.textContent = c.discountPct > 0 ? `-${Math.round(c.discountPct * 100)}% ✓` : c.bargainTried ? 'Bazarlıq olub' : '🤝 Bazarlıq';
+            bBtn.disabled = c.bargainTried;
+            bBtn.addEventListener('click', () => {
+              c.bargainTried = true;
+              if (Math.random() < 0.72) {
+                c.discountPct = 0.05 + Math.random() * 0.05;
+                SFX.bargainOk();
+                showToast(`Maşında endirim: -${Math.round(c.discountPct * 100)}%`, 'amber');
+              } else { SFX.error(); showToast('Alverçi: "Aşağı yeri yoxdur!"', 'rose'); }
+              renderCarsList();
+            });
+            act.appendChild(bBtn);
+
+            const buyBtn = document.createElement('button');
+            const canBuy = pl.cash >= price;
+            buyBtn.className = `flex-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${canBuy ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+            buyBtn.textContent = canBuy ? `Al (${fmtAZN(price)})` : 'Nağd çatmır';
+            buyBtn.disabled = !canBuy;
+            buyBtn.addEventListener('click', () => {
+              if (pl.cash < price) return;
+              pl.cash -= price;
+              pl.ownedCars[c.id] = { tune: 0, rented: true, invested: price };
+              c.discountPct = 0; c.bargainTried = false;
+              SFX.car();
+              showToast(`${c.name} qarajınıza əlavə edildi!`, 'emerald');
+              renderCarsList(); updateHUD();
+            });
+            act.appendChild(buyBtn);
+          } else {
+            const prof = price - myObj.invested;
+            if (myObj.tune < 3) {
+              const tc = carTuneCost(c, myObj.tune);
+              const tBtn = document.createElement('button');
+              tBtn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${pl.cash >= tc ? 'bg-orange-500 hover:bg-orange-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
+              tBtn.textContent = `✨ ${TUNE_LABELS[myObj.tune + 1]} (${fmtAZN(tc)})`;
+              tBtn.disabled = pl.cash < tc;
+              tBtn.addEventListener('click', () => {
+                if (pl.cash < tc) return;
+                pl.cash -= tc; myObj.invested += tc; myObj.tune += 1;
+                SFX.renovate();
+                showToast(`${c.name}: ${TUNE_LABELS[myObj.tune]} vuruldu!`, 'amber');
+                renderCarsList(); updateHUD();
+              });
+              act.appendChild(tBtn);
+            }
+            const rBtn = document.createElement('button');
+            rBtn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${myObj.rented ? 'bg-sky-600 text-white' : 'bg-slate-700 text-sky-200'}`;
+            rBtn.textContent = myObj.rented ? '🚕 İcarədə' : '🚕 İcarəyə ver';
+            rBtn.addEventListener('click', () => {
+              myObj.rented = !myObj.rented; SFX.click();
+              renderCarsList(); updateHUD();
+            });
+            act.appendChild(rBtn);
+
+            const sBtn = document.createElement('button');
+            sBtn.className = 'flex-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-500 text-white transition';
+            sBtn.textContent = `Sat (${prof >= 0 ? '+' : ''}${fmtAZN(prof)})`;
+            sBtn.addEventListener('click', () => {
+              pl.cash += price; pl.salesCount += 1;
+              delete pl.ownedCars[c.id];
+              SFX.sell();
+              showToast(`${c.name} satıldı! (${prof >= 0 ? '+' : ''}${fmtAZN(prof)})`, prof >= 0 ? 'emerald' : 'rose');
+              renderCarsList(); updateHUD();
+            });
+            act.appendChild(sBtn);
+          }
+          card.appendChild(act);
+          list.appendChild(card);
+        });
+      }
+
+      // ---------- Monthly Cycle ----------
+      function advanceMonth() {
+        state.month += 1;
+        state.players.forEach((pl, idx) => {
+          if (!state.hotseatMode && idx === 1) return;
+          const inc = calcMonthlyRent(pl);
+          if (inc > 0) pl.cash += inc;
+        });
+        const myInc = calcMonthlyRent(me());
+        if (myInc > 0) showToast(`Ay ${state.month}: Ümumi kirayə/icarə +${fmtAZN(myInc)}`, 'emerald');
+        SFX.month();
+
+        state.properties.forEach((p) => {
+          p.marketFactor = Math.min(1.65, Math.max(0.75, p.marketFactor + (Math.random() - 0.48) * 0.08));
+          p.isHot = false; p.bargainTried = false; p.discountPct = 0;
+        });
+        state.cars.forEach((c) => {
+          c.marketFactor = Math.min(1.55, Math.max(0.78, c.marketFactor + (Math.random() - 0.48) * 0.1));
+          c.isHot = false; c.bargainTried = false; c.discountPct = 0;
+        });
+
+        const ev = MARKET_EVENTS[Math.floor(Math.random() * MARKET_EVENTS.length)];
+        if (ev.kind === 'prop') {
+          state.properties.forEach((p) => {
+            if (ev.target === 'ALL' || p.district === ev.target) {
+              p.marketFactor = Math.min(1.70, Math.max(0.74, p.marketFactor * ev.mult));
+              if (ev.type === 'up') p.isHot = true;
+            }
+          });
+        } else {
+          state.cars.forEach((c) => {
+            c.marketFactor = Math.min(1.60, Math.max(0.75, c.marketFactor * ev.mult));
+            if (ev.type === 'up') c.isHot = true;
+          });
+        }
+        showToast(`📰 ${ev.text}`, ev.type === 'up' ? 'amber' : 'rose');
+
+        state.properties.forEach(refreshMarker);
+        if (state.selectedPropId) {
+          const p = state.properties.find((x) => x.id === state.selectedPropId);
+          if (p) renderPropertyPanel(p);
+        }
+        renderPortfolioList();
+        renderCarsList();
+        updateHUD();
+      }
+
+      // ---------- Multiplayer Room (BroadcastChannel + localStorage fallback + Hotseat) ----------
+      function openRoomModal() {
+        refreshRoomUI();
+        const m = document.getElementById('room-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function addChatLine(sender, text, isSystem = false) {
+        const log = document.getElementById('room-chat-log');
+        const div = document.createElement('div');
+        if (isSystem) {
+          div.className = 'text-amber-300/90 italic';
+          div.textContent = `• ${text}`;
+        } else {
+          div.innerHTML = `<b class="text-purple-300">${sender}:</b> <span class="text-slate-200">${text.replace(/</g, '&lt;')}</span>`;
+        }
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function joinChannel(code) {
+        if (state.channel) state.channel.close();
+        state.roomCode = code;
+        state.hotseatMode = false;
+        document.getElementById('btn-switch-turn').classList.add('hidden');
+        if ('BroadcastChannel' in window) {
+          const ch = new BroadcastChannel('baki_maqnat_' + code);
+          ch.onmessage = (ev) => handleRoomMessage(ev.data);
+          state.channel = ch;
+        }
+        document.getElementById('room-setup').classList.add('hidden');
+        document.getElementById('room-active').classList.remove('hidden');
+        document.getElementById('active-room-code').textContent = code;
+        addChatLine('', `Otağa qoşuldunuz: ${code}. İkinci tabda eyni kodla daxil olun!`, true);
+        broadcastSync();
+        updateHUD();
+      }
+
+      function broadcastSync() {
+        if (!state.channel || !state.roomCode) return;
+        const pl = me();
+        state.channel.postMessage({
+          type: 'sync',
+          senderId: pl.id,
+          name: pl.name,
+          cash: pl.cash,
+          netWorth: calcNetWorth(pl),
+          ownedProps: pl.ownedProps,
+          ownedCars: pl.ownedCars
+        });
+      }
+
+      function handleRoomMessage(msg) {
+        if (!msg || msg.senderId === me().id) return;
+        if (msg.type === 'sync') {
+          state.peerState = msg;
+          state.properties.forEach(refreshMarker);
+          refreshRoomUI();
+        } else if (msg.type === 'chat') {
+          SFX.msg();
+          addChatLine(msg.name, msg.text);
+        } else if (msg.type === 'offer') {
+          SFX.msg();
+          state.incomingOffers.push(msg);
+          showToast(`🤝 ${msg.fromName} sizə təklif göndərdi: ${msg.assetName} — ${fmtAZN(msg.price)}`, 'purple');
+          refreshRoomUI();
+        } else if (msg.type === 'offer_accepted') {
+          const pl = me();
+          if (msg.assetKind === 'prop' && pl.ownedProps[msg.assetId]) {
+            delete pl.ownedProps[msg.assetId];
+            pl.cash += msg.price; pl.salesCount += 1;
+            SFX.sell();
+            showToast(`✅ ${msg.buyerName} "${msg.assetName}" mülkünü ${fmtAZN(msg.price)}-ə aldı!`, 'emerald');
+          } else if (msg.assetKind === 'car' && pl.ownedCars[msg.assetId]) {
+            delete pl.ownedCars[msg.assetId];
+            pl.cash += msg.price; pl.salesCount += 1;
+            SFX.sell();
+            showToast(`✅ ${msg.buyerName} "${msg.assetName}" maşınını ${fmtAZN(msg.price)}-ə aldı!`, 'emerald');
+          }
+          state.properties.forEach(refreshMarker);
+          updateHUD();
+        }
+      }
+
+      function refreshRoomUI() {
+        const pl = me();
+        document.getElementById('me-name').textContent = pl.name;
+        document.getElementById('me-stats').textContent = `${fmtAZN(pl.cash)} · Sərvət: ${fmtAZN(calcNetWorth(pl))}`;
+
+        if (state.hotseatMode) {
+          const other = state.players[state.activePlayerIdx === 0 ? 1 : 0];
+          document.getElementById('peer-name').textContent = other.name;
+          document.getElementById('peer-stats').textContent = `${fmtAZN(other.cash)} · Sərvət: ${fmtAZN(calcNetWorth(other))}`;
+        } else if (state.peerState) {
+          document.getElementById('peer-name').textContent = state.peerState.name;
+          document.getElementById('peer-stats').textContent = `${fmtAZN(state.peerState.cash)} · Sərvət: ${fmtAZN(state.peerState.netWorth)}`;
+        } else {
+          document.getElementById('peer-name').textContent = 'Gözlənilir...';
+          document.getElementById('peer-stats').textContent = '2-ci tabda qoşulun';
+        }
+
+        // Populate sellable assets dropdown
+        const sel = document.getElementById('offer-asset');
+        sel.innerHTML = '';
+        Object.keys(pl.ownedProps).forEach((id) => {
+          const p = state.properties.find((x) => x.id === id);
+          if (p) {
+            const opt = document.createElement('option');
+            opt.value = `prop:${p.id}`;
+            opt.textContent = `🏢 ${p.name} (${fmtAZN(propMarketPrice(p, pl.ownedProps[id]))})`;
+            sel.appendChild(opt);
+          }
+        });
+        Object.keys(pl.ownedCars).forEach((id) => {
+          const c = state.cars.find((x) => x.id === id);
+          if (c) {
+            const opt = document.createElement('option');
+            opt.value = `car:${c.id}`;
+            opt.textContent = `🚗 ${c.name} (${fmtAZN(carMarketPrice(c, pl.ownedCars[id]))})`;
+            sel.appendChild(opt);
+          }
+        });
+        if (!sel.children.length) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Əvvəlcə ev və ya maşın alın';
+          sel.appendChild(opt);
+        }
+
+        // Incoming offers
+        const offBox = document.getElementById('incoming-offers');
+        offBox.innerHTML = '';
+        state.incomingOffers.forEach((off, idx) => {
+          const d = document.createElement('div');
+          d.className = 'rounded-xl p-2.5 bg-purple-950/70 border border-purple-400/50 flex items-center justify-between gap-2 text-xs';
+          d.innerHTML = `<div><b class="text-purple-200">${off.fromName}</b> təklif edir: <b>${off.assetName}</b> (${fmtAZN(off.price)})</div>`;
+          const btns = document.createElement('div');
+          btns.className = 'flex gap-1';
+          const ok = document.createElement('button');
+          ok.className = 'px-2 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-[10px]';
+          ok.textContent = 'Al';
+          ok.addEventListener('click', () => {
+            if (pl.cash < off.price) { SFX.error(); showToast('Nağdınız çatmır!', 'rose'); return; }
+            pl.cash -= off.price;
+            if (off.assetKind === 'prop') pl.ownedProps[off.assetId] = { reno: off.lvl || 0, rented: true, invested: off.price };
+            else pl.ownedCars[off.assetId] = { tune: off.lvl || 0, rented: true, invested: off.price };
+            if (state.channel) state.channel.postMessage({ type: 'offer_accepted', senderId: pl.id, buyerName: pl.name, assetKind: off.assetKind, assetId: off.assetId, assetName: off.assetName, price: off.price });
+            state.incomingOffers.splice(idx, 1);
+            SFX.buy();
+            showToast(`"${off.assetName}" dostunuzdan alındı!`, 'emerald');
+            state.properties.forEach(refreshMarker);
+            updateHUD();
+          });
+          const no = document.createElement('button');
+          no.className = 'px-2 py-1 rounded bg-slate-800 text-slate-300 font-bold text-[10px]';
+          no.textContent = '✕';
+          no.addEventListener('click', () => { state.incomingOffers.splice(idx, 1); refreshRoomUI(); });
+          btns.appendChild(ok); btns.appendChild(no);
+          d.appendChild(btns);
+          offBox.appendChild(d);
+        });
+      }
+
+      // ---------- Listeners ----------
+      document.getElementById('btn-start').addEventListener('click', () => {
+        ensureAudio(); startBgMusic(); SFX.buy();
+        document.getElementById('welcome-overlay').classList.add('hidden');
+        showToast('Bakının istənilən mülkünə və ya Badamdar Maşın Bazarına klikləyin!', 'amber');
+        setTimeout(() => map.invalidateSize(), 150);
+      });
+      document.getElementById('layer-sat').addEventListener('click', () => setMapLayer('sat'));
+      document.getElementById('layer-topo').addEventListener('click', () => setMapLayer('topo'));
+      document.getElementById('layer-gray').addEventListener('click', () => setMapLayer('gray'));
+      document.getElementById('btn-mute').addEventListener('click', () => {
+        isMuted = !isMuted;
+        document.getElementById('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+      });
+      document.getElementById('btn-close-panel').addEventListener('click', closePropertyPanel);
+      document.getElementById('btn-next-month').addEventListener('click', () => { ensureAudio(); advanceMonth(); });
+
+      document.getElementById('btn-portfolio').addEventListener('click', () => {
+        SFX.click(); renderPortfolioList();
+        const m = document.getElementById('portfolio-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+      });
+      document.getElementById('btn-close-portfolio').addEventListener('click', () => {
+        const m = document.getElementById('portfolio-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+      });
+      ['all', 'owned', 'hot'].forEach((tab) => {
+        document.getElementById('tab-' + tab).addEventListener('click', () => {
+          state.portfolioTab = tab;
+          ['all', 'owned', 'hot'].forEach((t) => {
+            document.getElementById('tab-' + t).className = `px-3 py-1.5 rounded-lg text-xs font-semibold transition ${t === tab ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
+          });
+          renderPortfolioList();
+        });
+      });
+
+      document.getElementById('btn-cars').addEventListener('click', () => { ensureAudio(); SFX.click(); openCarsModal(); });
+      document.getElementById('btn-close-cars').addEventListener('click', () => {
+        const m = document.getElementById('cars-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+      });
+      ['market', 'garage'].forEach((t) => {
+        document.getElementById('ctab-' + t).addEventListener('click', () => {
+          state.carTab = t;
+          ['market', 'garage'].forEach((x) => {
+            document.getElementById('ctab-' + x).className = `px-3 py-1.5 rounded-lg text-xs font-semibold transition ${x === t ? 'bg-orange-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
+          });
+          renderCarsList();
+        });
+      });
+
+      document.getElementById('btn-room').addEventListener('click', () => { ensureAudio(); SFX.click(); openRoomModal(); });
+      document.getElementById('btn-close-room').addEventListener('click', () => {
+        const m = document.getElementById('room-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+      });
+      document.getElementById('btn-create-room').addEventListener('click', () => {
+        const nm = document.getElementById('input-player-name').value.trim() || 'Əli';
+        me().name = nm;
+        const code = 'BAKI-' + Math.floor(1000 + Math.random() * 9000);
+        joinChannel(code);
+        SFX.buy();
+      });
+      document.getElementById('btn-join-room').addEventListener('click', () => {
+        const nm = document.getElementById('input-player-name').value.trim() || 'Dost';
+        const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+        if (!code) { SFX.error(); showToast('Otaq kodunu daxil edin!', 'rose'); return; }
+        me().name = nm;
+        joinChannel(code);
+        SFX.buy();
+      });
+      document.getElementById('btn-hotseat-toggle').addEventListener('click', () => {
+        state.hotseatMode = true;
+        state.activePlayerIdx = 0;
+        if (state.channel) { state.channel.close(); state.channel = null; }
+        state.roomCode = null;
+        document.getElementById('room-setup').classList.add('hidden');
+        document.getElementById('room-active').classList.remove('hidden');
+        document.getElementById('active-room-code').textContent = '2 OYUNÇU';
+        document.getElementById('btn-switch-turn').classList.remove('hidden');
+        addChatLine('', 'Eyni cihazda 2-oyunçulu rejim aktivdir! Aşağıdakı "Növbə" düyməsi ilə oyunçunu dəyişin.', true);
+        state.properties.forEach(refreshMarker);
+        updateHUD();
+      });
+      document.getElementById('btn-switch-turn').addEventListener('click', () => {
+        state.activePlayerIdx = state.activePlayerIdx === 0 ? 1 : 0;
+        SFX.click();
+        showToast(`İndi növbə: ${me().name}`, 'sky');
+        state.properties.forEach(refreshMarker);
+        if (state.selectedPropId) {
+          const p = state.properties.find((x) => x.id === state.selectedPropId);
+          if (p) renderPropertyPanel(p);
+        }
+        updateHUD();
+      });
+      document.getElementById('btn-copy-code').addEventListener('click', () => {
+        const code = document.getElementById('active-room-code').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(() => {});
+        }
+        showToast(`Otaq kodu kopyalandı: ${code}`, 'emerald');
+      });
+      document.getElementById('btn-leave-room').addEventListener('click', () => {
+        if (state.channel) { state.channel.close(); state.channel = null; }
+        state.roomCode = null; state.hotseatMode = false; state.peerState = null; state.activePlayerIdx = 0;
+        document.getElementById('room-setup').classList.remove('hidden');
+        document.getElementById('room-active').classList.add('hidden');
+        document.getElementById('btn-switch-turn').classList.add('hidden');
+        state.properties.forEach(refreshMarker);
+        updateHUD();
+      });
+      document.getElementById('btn-send-chat').addEventListener('click', () => {
+        const inp = document.getElementById('chat-input');
+        const text = inp.value.trim();
+        if (!text) return;
+        addChatLine(me().name, text);
+        if (state.channel) state.channel.postMessage({ type: 'chat', senderId: me().id, name: me().name, text });
+        inp.value = '';
+        SFX.msg();
+      });
+      document.getElementById('btn-send-offer').addEventListener('click', () => {
+        const val = document.getElementById('offer-asset').value;
+        const price = Math.round(Number(document.getElementById('offer-price').value));
+        if (!val || !price || price < 1000) { SFX.error(); showToast('Aktiv və qiymət daxil edin!', 'rose'); return; }
+        const [kind, id] = val.split(':');
+        const pl = me();
+        let name = id, lvl = 0;
+        if (kind === 'prop') {
+          const p = state.properties.find((x) => x.id === id);
+          if (!p || !pl.ownedProps[id]) return;
+          name = p.name; lvl = pl.ownedProps[id].reno;
+        } else {
+          const c = state.cars.find((x) => x.id === id);
+          if (!c || !pl.ownedCars[id]) return;
+          name = c.name; lvl = pl.ownedCars[id].tune;
+        }
+        if (state.hotseatMode) {
+          const other = state.players[state.activePlayerIdx === 0 ? 1 : 0];
+          if (other.cash < price) { SFX.error(); showToast(`${other.name} üçün nağd çatmır!`, 'rose'); return; }
+          if (kind === 'prop') { other.ownedProps[id] = { reno: lvl, rented: true, invested: price }; delete pl.ownedProps[id]; }
+          else { other.ownedCars[id] = { tune: lvl, rented: true, invested: price }; delete pl.ownedCars[id]; }
+          other.cash -= price; pl.cash += price; pl.salesCount += 1;
+          SFX.sell();
+          addChatLine('', `${pl.name} → ${other.name}: "${name}" ${fmtAZN(price)}-ə satıldı!`, true);
+          state.properties.forEach(refreshMarker);
+          updateHUD();
+        } else if (state.channel) {
+          state.channel.postMessage({ type: 'offer', senderId: pl.id, fromName: pl.name, assetKind: kind, assetId: id, assetName: name, lvl, price });
+          addChatLine('', `Təklif göndərildi: ${name} — ${fmtAZN(price)}`, true);
+          SFX.msg();
+        }
+      });
+
+      document.querySelectorAll('.zone-jump').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const z = btn.getAttribute('data-zone');
+          const v = ZONE_VIEWS[z];
+          if (v) { SFX.click(); map.setView(v.center, v.zoom, { animate: true }); }
+          if (z === 'Badamdar') openCarsModal();
+        });
+      });
+
+      document.getElementById('btn-continue').addEventListener('click', () => {
+        const v = document.getElementById('victory-overlay'); v.classList.add('hidden'); v.classList.remove('flex');
+      });
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        const v = document.getElementById('victory-overlay'); v.classList.add('hidden'); v.classList.remove('flex');
+        state.month = 1; state.won = false; state.activePlayerIdx = 0;
+        state.players = [makePlayer('Əli'), makePlayer('Dost')];
+        initMarket(); closePropertyPanel(); updateHUD();
+      });
+
+      window.addEventListener('resize', () => map.invalidateSize());
+
+      initMarket();
+      updateHUD();
+    })();
+  </script>
+</body>
+</html>
